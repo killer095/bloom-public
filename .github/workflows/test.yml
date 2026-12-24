@@ -35,10 +35,12 @@ jobs:
           VITE_BUILD_CANARY: BLOOM_BUILD_CANARY_MUST_STAY_SERVER_SIDE
         run: |
           npm run build
-          rg --quiet --fixed-strings "$VITE_SUPABASE_URL" dist/assets
-          rg --quiet --fixed-strings "$VITE_SUPABASE_PUBLISHABLE_KEY" dist/assets
-          rg --quiet --fixed-strings "$VITE_GOOGLE_DRIVE_CLIENT_ID" dist/assets
-          rg --quiet --fixed-strings "$VITE_BLOOM_VAULT_URL" dist/assets
-          if rg --quiet --fixed-strings "$VITE_BUILD_CANARY" dist; then
+          grep -rFq -- "$VITE_SUPABASE_URL" dist/assets
+          grep -rFq -- "$VITE_SUPABASE_PUBLISHABLE_KEY" dist/assets
+          grep -rFq -- "$VITE_GOOGLE_DRIVE_CLIENT_ID" dist/assets
+          grep -rFq -- "$VITE_BLOOM_VAULT_URL" dist/assets
+          if grep -rFq -- "$VITE_BUILD_CANARY" dist; then
             exit 1
+          else
+            test "$?" -eq 1
           fi
