@@ -95,11 +95,14 @@ export default defineConfig(({ mode }) => {
     throw new Error('Set the vault to a separate HTTPS origin without a path.');
   }
   return {
+    envPrefix: [],
     server: { fs: { allow: [import.meta.dirname, resolve(import.meta.dirname, '../supabase/functions/_shared')] } },
     build: {
       rolldownOptions: { input: { planner: resolve(import.meta.dirname, 'index.html'), install: resolve(import.meta.dirname, 'install.html') } },
     },
     define: {
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(url ?? ''),
+      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(key ?? ''),
       'import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID': JSON.stringify(driveClient ?? ''),
       'import.meta.env.VITE_BLOOM_VAULT_URL': JSON.stringify(vault ?? ''),
     },

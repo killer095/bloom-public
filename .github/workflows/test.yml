@@ -25,3 +25,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Check the self-hosted browser build
+        env:
+          VITE_SUPABASE_URL: https://db.bloom.example
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test
+          VITE_GOOGLE_DRIVE_CLIENT_ID: 123456-example.apps.googleusercontent.com
+          VITE_BLOOM_SITE_ORIGIN: https://bloom.example
+          VITE_BLOOM_VAULT_URL: https://vault.bloom.example
+          VITE_BUILD_CANARY: BLOOM_BUILD_CANARY_MUST_STAY_SERVER_SIDE
+        run: |
+          npm run build
+          rg --quiet --fixed-strings "$VITE_SUPABASE_URL" dist/assets
+          rg --quiet --fixed-strings "$VITE_SUPABASE_PUBLISHABLE_KEY" dist/assets
+          rg --quiet --fixed-strings "$VITE_GOOGLE_DRIVE_CLIENT_ID" dist/assets
+          rg --quiet --fixed-strings "$VITE_BLOOM_VAULT_URL" dist/assets
+          if rg --quiet --fixed-strings "$VITE_BUILD_CANARY" dist; then
+            exit 1
+          fi

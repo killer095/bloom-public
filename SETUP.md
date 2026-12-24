@@ -59,4 +59,4 @@ Create a Google Cloud project and enable Drive API. Create a **Web application**
 
 ## Config and data
 
-Keep DB passwords, signing keys, private API keys and refresh-token encryption keys in a secret manager or password manager. Frontend variables prefixed with `VITE_` are visible in the browser. Keep production and preview data in separate Supabase projects, and use fictional profiles and notes for tests. Hosting and API quotas depend on your own provider plans.
+Keep DB passwords, signing keys, private API keys and refresh-token encryption keys in a secret manager or password manager. Bloom includes only the documented Supabase URL, publishable key, Google OAuth client ID and vault URL in the browser bundle. Use your own provider accounts and keep production and preview data in separate Supabase projects. Use fictional profiles and notes for tests. Hosting and API quotas depend on your own provider plans.

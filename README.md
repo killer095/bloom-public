@@ -1,8 +1,26 @@
 # Bloom
 
-Bloom is a family planner that works offline. It brings together reminders, chores, meals, shopping, expenses and journals. Families can share a child’s care log with selected caregivers, including feeding, diaper changes and washroom counts.
+Bloom is a self-hosted planner for families that want one place to coordinate daily life. It brings reminders, meals, shopping, spending and care together on phones that may spend part of the day offline.
 
-## Try it on your device
+## Why Bloom exists
+
+Family coordination is easiest when the person doing the work can log it right away and the next person can see what happened. A parent can record a feeding or diaper change on their phone. Another caregiver can see the entry after sync. Each child has a separate caregiver list, so a family can share one child’s care log with the people who need it.
+
+Bloom installs from the browser on Android and iPhone. You can try it on one device, then add sign-in and shared sync when you’re ready. When you host it yourself, you choose the accounts that hold your family’s planner data and files.
+
+## What you can do
+
+| For | Use Bloom to |
+| --- | --- |
+| Daily routines | Plan reminders, recurring chores and exercise. See the day in a timeline. |
+| Meals and shopping | Plan a week of meals, reuse meal plans and keep shared shopping lists. |
+| Caregivers | Log feeding, diaper changes, washroom counts and other notes for selected family profiles. Read synced notes and log care offline. |
+| Household money | Track income, expenses, subscriptions, loans, repayments and account balances. Review spending by person, account, category or tag. |
+| Family files | Connect an optional Google Drive folder for receipts and attachments. Keep private journals and their encrypted backups on your own devices. |
+
+Browser notifications and calendar subscriptions are optional. The Android alarm companion can schedule synced reminders on the phone for offline delivery. The [setup guide](SETUP.md) covers the separate requirements for each option.
+
+## Try it locally
 
 Use Node.js 22.12 or later.
 
@@ -12,14 +30,20 @@ npm ci
 npm run dev
 ```
 
-Vite prints a local link to a sample household. To test offline startup, build and serve the production app with `npm run build` and `npm run preview`, then load it once before going offline.
+Open the local URL Vite prints to try a sample household. To test offline startup, run `npm run build` and `npm run preview`, open the app once, then disconnect.
 
 ## Host it for your family
 
-[Set up Supabase and Cloudflare Pages](SETUP.md) for sign-in, invitations and cross-device sync. Google Drive, browser push, scheduled reviews, the Android alarm companion and the isolated password vault each have their own optional setup.
+Follow the [setup guide](SETUP.md) to connect your own Supabase project and deploy to Cloudflare Pages. Start with sign-in and shared sync. Add Google Drive, scheduled reviews, browser push or Android alarms when you need them. Hosting and usage costs depend on the providers and plans you choose.
 
-Each caregiver signs in with an invited email. An admin selects caregivers under **Journal → Manage caregivers**. Each device can read synced notes and log new ones while offline after its first sync. Bloom sends those changes when the device reconnects and clears access on its next successful check after a revocation. Existing private journal notes can be copied to the shared log individually.
+Invite each caregiver with their own email and choose their access in **Journal → Manage caregivers**. A phone with a synced care log can read and record entries offline. Bloom uploads changes on reconnect and clears a revoked caregiver’s local care log when that phone next verifies access.
 
-For local checks, run `npm test` and `npm run build` in `web`. The SQL integration tests in `supabase/tests` use synthetic records and roll back their changes. Use a development database to run them.
+## Help improve Bloom
 
-Bloom is available under the [MIT License](LICENSE).
+Good areas for contributions include simpler setup, accessibility, Telugu translations, cross-device offline testing, and more flexible meal and care routines. Describe the family workflow in a GitHub issue or pull request and use fictional data in examples. Run `npm test` and `npm run build` from `web` before submitting changes.
+
+Report security issues through the [security policy](SECURITY.md).
+
+## License
+
+Bloom is released under the [MIT License](LICENSE). You can use, modify and redistribute the software by keeping the copyright and license notices.
