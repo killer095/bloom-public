@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#39246f">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/bloom-192.png">
+  <link rel="icon" href="/icons/bloom-192.png">
+  <link rel="stylesheet" href="/install.css">
+  <script src="/src/install.js" type="module"></script>
+  <title>Install Bloom</title>
+</head>
+<body>
+  <main>
+    <img src="/icons/bloom-192.png" width="72" height="72" alt="">
+    <h1>Install Bloom</h1>
+    <section>
+      <h2>Family planner</h2>
+      <p id="install-help">Open Bloom in your browser. Use its menu to add Bloom to your Home Screen.</p>
+      <button id="install-planner" type="button" hidden>Install planner</button>
+      <a href="/">Open Bloom</a>
+    </section>
+    <section id="android" hidden>
+      <h2>Bloom Alarms for Android</h2>
+      <p>Install the companion and approve notifications and exact alarms on your phone. Then sign in to Bloom and open <b>Family settings → Phone alerts and calendars</b> to connect the phone.</p>
+      <a id="download" href="/downloads/Bloom-Alarms.apk" download hidden>Download Bloom Alarms</a>
+      <p id="download-help">Ask your Bloom administrator for the companion built for this site.</p>
+      <a href="/?setup=phone">Connect this phone</a>
+    </section>
+    <section id="apple" hidden>
+      <h2>iPhone and iPad alerts</h2>
+      <p id="online-alert-help">For scheduled online notifications, open Bloom from its Home Screen icon after installing it.</p>
+      <h3>Optional Apple Calendar alerts</h3>
+      <p>Choose whose reminders you want, then confirm the separate subscription in Apple Calendar. Test an alert after Calendar has synced and before relying on it in airplane mode.</p>
+      <a href="/?setup=phone">Set up Apple Calendar alerts</a>
+    </section>
+    <section id="phone-choice" hidden>
+      <h2>Setting up a phone?</h2>
+      <a href="?device=apple">iPhone or iPad</a>
+      <a href="?device=android">Android</a>
+    </section>
+  </main>
+</body>
+</html>

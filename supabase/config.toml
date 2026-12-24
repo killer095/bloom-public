@@ -1,0 +1,7 @@
+project_id = "bloom"
+
+[functions.bloom-family-drive]
+verify_jwt = false
+
+[functions.bloom-scheduled-push]
+verify_jwt = false

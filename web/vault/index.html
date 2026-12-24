@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; worker-src 'none'">
+  <title>Bloom Vault</title>
+  <link rel="stylesheet" href="/vault.css">
+  <script type="module" src="/vault.js"></script>
+</head>
+<body spellcheck="false">
+  <main class="layout">
+    <header class="masthead">
+      <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+        <rect width="44" height="44" rx="13" fill="currentColor" opacity=".14"/>
+        <rect x="13" y="20" width="18" height="13" rx="3" stroke="currentColor" stroke-width="2"/>
+        <path d="M17 20v-4a5 5 0 0 1 10 0v4m-5 5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div><h1>Bloom Vault</h1><p>Private to this browser</p></div>
+      <button type="button" id="lock" hidden>Lock</button>
+    </header>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <p id="error" class="error" role="alert"></p>
+    <noscript><p>Enable JavaScript in a current browser to open your vault.</p></noscript>
+    <section id="setup" class="card" hidden>
+      <h2>Set up your vault</h2>
+      <p>Use the generated password or a unique passphrase made from randomly chosen words. Save it separately from your backup. Bloom cannot reset it.</p>
+      <form id="create-form" autocomplete="off" autocorrect="off" autocapitalize="off">
+        <label>Vault password<input type="password" name="passphrase" autocomplete="off" minlength="16" maxlength="256" required></label>
+        <label>Confirm vault password<input type="password" name="confirm" autocomplete="off" minlength="16" maxlength="256" required></label>
+        <div class="actions">
+          <button type="button" data-generate>Generate a strong password</button>
+          <button type="button" data-show-passphrase>Show vault password</button>
+        </div>
+        <button class="primary" type="submit">Create vault</button>
+      </form>
+      <details>
+        <summary>Restore an encrypted backup</summary>
+        <p>Choose the Bloom Vault backup from Google Drive or wherever you saved it. If Drive is unavailable in the file picker, download the file first.</p>
+        <form id="restore-form" autocomplete="off" autocorrect="off" autocapitalize="off">
+          <label>Bloom Vault backup<input type="file" name="backup" accept=".bloom-vault,.txt,application/octet-stream,text/plain" required></label>
+          <label>Backup’s vault password<input type="password" name="passphrase" autocomplete="off" maxlength="256" required></label>
+          <button class="primary" type="submit">Restore vault</button>
+        </form>
+      </details>
+    </section>
+    <section id="locked" class="card" hidden>
+      <h2 tabindex="-1">Unlock your vault</h2>
+      <form id="unlock-form" autocomplete="off" autocorrect="off" autocapitalize="off">
+        <label>Vault password<input type="password" name="passphrase" autocomplete="off" maxlength="256" required></label>
+        <button class="primary" type="submit">Unlock</button>
+      </form>
+    </section>
+    <section id="unlocked" hidden>
+      <div class="section-head">
+        <h2>Saved passwords</h2>
+        <button type="button" id="add" class="primary">Add password</button>
+      </div>
+      <ul id="entries" aria-label="Saved passwords"></ul>
+      <p id="empty" class="card">No passwords saved yet.</p>
+      <details id="settings" class="card">
+        <summary>Backup and vault password</summary>
+        <p>Save your encrypted backup to a private folder in Google Drive’s My Drive. Only the backup file goes to Drive. Keep the vault password separately.</p>
+        <p id="share-help" hidden>Choose Google Drive in your phone’s share menu. You can also download the file and upload it in Drive.</p>
+        <p id="download-help">Download the file and upload it in Google Drive.</p>
+        <div class="actions">
+          <button type="button" id="share" class="primary" hidden>Share encrypted backup</button>
+          <button type="button" id="export">Download encrypted backup</button>
+          <button type="button" id="change">Change vault password</button>
+        </div>
+      </details>
+    </section>
+  </main>
+  <dialog id="entry" aria-labelledby="entry-heading">
+    <h2 id="entry-heading" tabindex="-1" autofocus></h2>
+    <form id="entry-form" autocomplete="off" autocorrect="off" autocapitalize="off">
+      <label>Label<input name="label" maxlength="120" required></label>
+      <label>Username<input name="username" autocapitalize="none" spellcheck="false" maxlength="320"></label>
+      <label>Password<input name="password" type="password" autocomplete="off" maxlength="1024" required></label>
+      <button type="button" id="toggle-edit">Show password</button>
+      <label>Note<textarea name="note" spellcheck="false" maxlength="1200" rows="3"></textarea></label>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save password</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="change-dialog" aria-labelledby="change-heading">
+    <h2 id="change-heading" tabindex="-1" autofocus>Change vault password</h2>
+    <p>Save a fresh backup after changing your password. Older backups still open with their original passwords. Remove old backups from Drive and its Trash if you no longer need them.</p>
+    <form id="change-form" autocomplete="off" autocorrect="off" autocapitalize="off">
+      <label>Current vault password<input name="current" type="password" autocomplete="off" maxlength="256" required></label>
+      <label>New vault password<input name="passphrase" type="password" autocomplete="off" minlength="16" maxlength="256" required></label>
+      <label>Confirm new vault password<input name="confirm" type="password" autocomplete="off" minlength="16" maxlength="256" required></label>
+      <div class="actions">
+        <button type="button" data-generate>Generate a strong password</button>
+        <button type="button" data-show-passphrase>Show vault password</button>
+      </div>
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Change password</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-label">
+    <h2 id="delete-heading" tabindex="-1" autofocus>Delete this password?</h2>
+    <p id="delete-label"></p>
+    <p>Existing encrypted backups will still contain it.</p>
+    <form id="delete-form">
+      <div class="actions">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="danger">Delete password</button>
+      </div>
+    </form>
+  </dialog>
+  <template id="entry-template">
+    <li class="card record">
+      <h3 data-label></h3>
+      <p data-username></p>
+      <details>
+        <summary>View details</summary>
+        <p class="password" data-password hidden></p>
+        <p class="note" data-note></p>
+        <div class="actions">
+          <button type="button" data-reveal aria-pressed="false">Show password</button>
+          <button type="button" data-copy>Copy password</button>
+          <button type="button" data-edit>Edit</button>
+          <button type="button" data-delete>Delete</button>
+        </div>
+      </details>
+    </li>
+  </template>
+</body>
+</html>

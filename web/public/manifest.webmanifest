@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Bloom Family Planner",
+  "short_name": "Bloom",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf9ff",
+  "theme_color": "#39246f",
+  "related_applications": [{ "platform": "webapp", "url": "/manifest.webmanifest" }],
+  "icons": [
+    { "src": "/icons/bloom-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/bloom-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
