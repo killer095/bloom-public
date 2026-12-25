@@ -1,3 +1,5 @@
+import { feedSummary, feedingFields, refreshFeedFields } from './feeding-view.js';
+import { feedingLabel } from './feeding.js';
 import { t } from './i18n.js';
 import { encryptPrivateFile, readPrivateFile } from './backup.js';
 import { openSheet } from './dialogs.js';
@@ -47,7 +49,7 @@ function careProfiles(people, notes) {
 
 const careOption = (value, label, selected) => `<option value="${safe(value)}" ${value === selected ? 'selected' : ''}>${safe(label)}</option>`;
 
-function careSection(notes, people, filter) {
+function careSection(notes, people, filter, today) {
   const profiles = careProfiles(people, notes);
   const filtered = notes.filter(({ person }) => filter === 'all' || person === filter).sort((a,b) => b.createdAt - a.createdAt);
   return `<section class="section" aria-labelledby="care-notes-heading">
@@ -60,9 +62,10 @@ function careSection(notes, people, filter) {
           ${[...profiles].map(([id,name]) => careOption(id,name,filter)).join('')}</select></div>
         <button class="button" data-act="journal-care" data-kind="feeding">${t('Log baby care')}</button>
       </div>
+      ${feedSummary(notes.map((note) => ({ ...note, editable: true })), profiles.has(filter) ? filter : '', today, false)}
       ${filtered.length ? `<ul class="rows">${filtered.map((entry) => `<li class="journal-day">
         <button class="task-text" data-act="journal-care" data-id="${safe(entry.id)}">
-          <span class="task-title">${safe(entry.title || t(careKinds[entry.kind]))}</span>
+          <span class="task-title">${safe(entry.feeding ? feedingLabel(entry.feeding) : entry.title || t(careKinds[entry.kind]))}</span>
           <span class="task-detail">${safe([profiles.get(entry.person) ?? t('Personal'), t(careKinds[entry.kind]),
             entry.date ? dayLabel(entry.date) : t('Reference note'), entry.time,
             entry.count == null ? '' : t('Count') + ' ' + entry.count].filter(Boolean).join(' · '))}</span>
@@ -71,13 +74,18 @@ function careSection(notes, people, filter) {
     </div></section>`;
 }
 
-function sharedCareSection(shared, people) {
+function sharedCareSection(shared, people, filter, today) {
   if (!shared) return '';
   const profiles = people.filter(({ id }) => shared.profiles.includes(id));
   const names = new Map(profiles.map(({ id, name }) => [id, name]));
   const rows = Object.values(shared.rows).filter(({ id, deleted, profile }) =>
     names.has(profile) && (!deleted || shared.conflicts[id]))
     .sort((a, b) => (b.value.createdAt ?? 0) - (a.value.createdAt ?? 0));
+  const child = names.has(filter) ? filter : profiles[0]?.id;
+  const notes = rows.filter((row) => !row.deleted).map((row) => ({
+    ...row.value, id: row.id, editable: row.own && !shared.conflicts[row.id],
+    pending: Boolean(shared.outbox[row.id]), logger: row.own ? 'You' : row.logger || 'Caregiver',
+  }));
   if (!profiles.length && !shared.canManage && !shared.dropped && !shared.error) return '';
   return `<section class="section" aria-labelledby="shared-care-heading">
     <div class="section-head journal-heading"><h2 id="shared-care-heading">Shared care log</h2>
@@ -88,15 +96,21 @@ function sharedCareSection(shared, people) {
         ${shared.canManage ? '<button class="button" data-act="shared-care-access">Manage caregivers</button>' : ''}
         ${profiles.length || shared.error ? '<button class="button" data-act="shared-care-sync">Sync now</button>' : ''}
       </div>
+      ${child ? `<label class="field">Shared feeding profile<select id="shared-feeding-profile">
+        ${profiles.map(({ id, name }) => careOption(id, name, child)).join('')}</select></label>
+        ${feedSummary(notes, child, today, true)}` : ''}
       ${shared.error ? `<p role="status" class="empty">${safe(shared.error)}</p>` : ''}
       ${shared.dropped ? '<p role="status" class="empty">Bloom removed unsynced changes after sharing access changed.</p>' : ''}
       ${rows.length ? `<ul class="rows">${rows.map(({ id, profile, own, value, deleted }) => `<li class="journal-day">
         <div class="task-text">
-          <span class="task-title">${safe(deleted ? 'Deleted care note' : value.title || t(careKinds[value.kind]))}</span>
+          <span class="task-title">${safe(deleted ? 'Deleted care note' : value.feeding ? feedingLabel(value.feeding) : value.title || t(careKinds[value.kind]))}</span>
           <span class="task-detail">${safe([names.get(profile), !deleted && t(careKinds[value.kind]),
             !deleted && (value.date ? dayLabel(value.date) : t('Reference note')), value.time,
             value.count == null ? '' : t('Count') + ' ' + value.count].filter(Boolean).join(' · '))}</span>
           ${value.note ? `<span class="journal-note">${safe(value.note)}</span>` : ''}
+          ${!deleted && value.feeding ? `<span class="task-detail">${safe(own ? 'You' : shared.rows[id].logger || 'Caregiver')}</span>` : ''}
+          ${!deleted ? (shared.library?.guides ?? []).filter((g) => g.profile === profile && g.category === value.kind)
+            .map((g) => `<button class="button" data-act="guide-open" data-id="${safe(g.id)}" data-instance="care:${safe(id)}">${safe(g.title)} · Checklist</button>`).join('') : ''}
           ${shared.outbox[id] ? '<span class="task-detail">Waiting to sync</span>' : ''}
           ${shared.conflicts[id] ? `<span class="journal-note">This note changed on another phone.</span>
             <div class="journal-actions"><button class="button" data-act="shared-care-resolve" data-id="${safe(id)}">Use synced version</button>
@@ -106,13 +120,14 @@ function sharedCareSection(shared, people) {
     </div></section>`;
 }
 
-export function journalView(state, people = [], careFilter = 'all', sharedCare = null) {
+export function journalView(state, people = [], careFilter = 'all', sharedCare = null, today = '') {
   const kicks = state.activeKicks;
   const active = state.activeContraction;
-  return `<div class="intro"><div><h1 data-copy="Journal">Journal</h1><p class="intro-copy">Shared care logs, private notes and daily counters.</p></div></div>
+  return `<div class="intro"><div><h1 data-copy="Journal">Journal</h1><p class="intro-copy">Shared care logs, private notes and daily counters.</p></div>
+    ${sharedCare ? '<button class="button" data-act="guide-library">Family Guides</button>' : ''}</div>
     <div class="journal-layout"><div>
-      ${sharedCareSection(sharedCare, people)}
-      ${careSection(state.careNotes ?? [], people, careFilter)}
+      ${sharedCareSection(sharedCare, people, careFilter, today)}
+      ${careSection(state.careNotes ?? [], people, careFilter, today)}
       <section class="section">
         <div class="section-head journal-heading"><h2 data-copy="Daily log">Daily log</h2><button class="button primary-button" data-act="journal-day">${icon('plus', 16)} Log a day</button></div>
         <div class="list-card">${entries(state.days)}</div>
@@ -137,32 +152,53 @@ export function journalView(state, people = [], careFilter = 'all', sharedCare =
     </div>`;
 }
 
-export function editCareNote(state, people, id, selected, kind, sharing = null) {
+export function editCareNote(state, people, id, selected, kind, sharing = null, feeding = null) {
   const entry = (state.careNotes ?? []).find((item) => item.id === id) ?? sharing?.draft ?? {};
   const profiles = careProfiles(people, state.careNotes ?? []);
   const person = entry.person ?? (profiles.has(selected) ? selected : '');
   const title = sharing ? (id ? 'Edit shared care note' : 'Log shared care') : (id ? 'Edit care note' : 'Add care note');
-  openSheet(title, `<form id="journal-care-form" class="fields" method="post" data-id="${safe(id)}" data-shared="${Boolean(sharing)}">
+  const structured = Boolean(feeding || entry.feeding);
+  const feed = entry.feeding ?? {};
+  openSheet(structured ? (id ? 'Edit feeding record' : 'Baby feeding log') : title, `<form id="journal-care-form" data-feeding="${structured}" class="fields" method="post" data-id="${safe(id)}" data-shared="${Boolean(sharing)}">
     ${sharing ? '<p class="field-help">Caregivers selected for this profile will see this note after sync.</p>' : ''}
     ${sharing && id ? `<input name="person" type="hidden" value="${safe(person)}"><p class="field-help">${safe(profiles.get(person))}</p>` :
       `<div class="field"><label for="care-note-person">${t('Person')}</label><select id="care-note-person" name="person">
         ${sharing ? '' : careOption('', t('Personal'), person)}
         ${[...profiles].map(([profile,name]) => careOption(profile,name,person)).join('')}</select></div>`}
-    <div class="field"><label for="care-note-category">${t('Care category')}</label><select id="care-note-category" name="kind">
+    ${structured ? `<input type="hidden" name="kind" value="feeding">
+      <input type="hidden" name="title" value="${safe(entry.title)}">
+      <label class="field">Feeding date<input type="date" name="date" required value="${safe(entry.date || feeding?.date)}"></label>
+      <label class="field">Feeding time<input type="time" name="time" required value="${safe(entry.time || feeding?.time)}"></label>
+      ${feedingFields(feed)}` : `<div class="field"><label for="care-note-category">${t('Care category')}</label><select id="care-note-category" name="kind">
       ${Object.entries(careKinds).map(([value,label]) => careOption(value,t(label),entry.kind ?? kind ?? 'note')).join('')}</select></div>
-    <label class="field">${t('Title · optional')}<input name="title" maxlength="100" value="${safe(entry.title)}"></label>
+    <label class="field">${t('Title · optional')}<input name="title" maxlength="100" value="${safe(entry.title)}"></label>`}
+    ${sharing?.guides?.length ? `<div data-care-shortcuts>${sharing.guides.map((guide) =>
+      `<details data-pin="${safe(guide.profile)}" data-kind="${safe(guide.category)}" hidden><summary>${safe(guide.title)} · Guide</summary>
+       <ol>${guide.steps.map((step) => `<li>${safe(step)}</li>`).join('')}</ol>
+       <label class="check-field"><input type="checkbox" name="startGuide" value="${safe(guide.id)}" disabled>Open checklist after saving</label></details>`).join('')}</div>` : ''}
     <div class="field"><label for="care-note-text">${t('Note')}</label>
       <textarea id="care-note-text" rows="5" maxlength="2000" name="note">${safe(entry.note)}</textarea></div>
-    <label class="field">${t('Count · optional')}<input type="number" min="0" max="999" step="1" name="count" value="${safe(entry.count)}"></label>
+    ${structured ? '' : `<label class="field">${t('Count · optional')}<input type="number" min="0" max="999" step="1" name="count" value="${safe(entry.count)}"></label>
     <div class="field-grid">
       <label class="field">${t('Date · optional')}<input type="date" name="date" value="${safe(entry.date)}"></label>
       <label class="field">${t('Time · optional')}<input type="time" name="time" value="${safe(entry.time)}"></label>
     </div>
-    <p class="field-help">${t('Leave the date and time blank for a reference note.')}</p>
+    <p class="field-help">${t('Leave the date and time blank for a reference note.')}</p>`}
     <p class="sheet-error" role="alert"></p>
     <div class="sheet-buttons">${id ? `<button type="button" class="button danger" data-act="${sharing ? 'shared-care-remove' : 'journal-remove-care'}" data-id="${safe(id)}">${t('Delete note')}</button>` : ''}
       ${!sharing && id && state.sharedProfiles?.includes(person) ? `<button type="button" class="button" data-act="shared-care-copy" data-id="${safe(id)}">Copy to shared log</button>` : ''}
-      <button type="submit" class="button primary-button">${t('Save care note')}</button></div></form>`);
+      <button type="submit" class="button primary-button">${structured ? (id ? 'Save feeding record' : 'Add feeding record') : t('Save care note')}</button></div></form>`);
+  const form = document.querySelector('#journal-care-form');
+  if (structured) refreshFeedFields(form);
+  updateCarePins(form);
+}
+
+export function updateCarePins(form) {
+  for (const pin of form.querySelectorAll('[data-pin]')) {
+    const radio = pin.querySelector('input');
+    pin.hidden = radio.disabled = pin.dataset.pin !== form.elements.person.value || pin.dataset.kind !== form.elements.kind.value;
+    if (pin.hidden) radio.checked = false;
+  }
 }
 
 export function careSharingSheet(people, profile, caregivers) {
@@ -172,9 +208,11 @@ export function careSharingSheet(people, profile, caregivers) {
     <div class="field"><label for="care-sharing-profile">Profile</label><select id="care-sharing-profile">
       ${available.map(({ id, name }) => careOption(id, name, profile)).join('')}</select></div>
     ${!profile ? '<p>Add a family profile before selecting caregivers.</p>' :
-      caregivers.map(({ id, email, granted }) => `<div class="sheet-buttons">
+      caregivers.map(({ id, email, granted, editor }) => `<div class="sheet-buttons">
         <span>${safe(email)}</span><button class="button" data-act="shared-care-grant" data-profile="${safe(profile)}"
           data-user="${safe(id)}" data-grant="${!granted}" aria-label="${granted ? 'Remove access for ' : 'Grant access to '}${safe(email)}">${granted ? 'Remove access' : 'Grant access'}</button>
+        ${granted ? `<button class="button" data-act="guide-editor-access" data-profile="${safe(profile)}" data-user="${safe(id)}"
+          data-enable="${!editor}" aria-label="${editor ? 'Remove guide editing for ' : 'Allow guide editing for '}${safe(email)}">${editor ? 'Remove guide editing' : 'Allow guide editing'}</button>` : ''}
       </div>`).join('') || '<p>No confirmed family sign-ins yet.</p>'}
   </div>`);
 }

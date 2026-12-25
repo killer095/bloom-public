@@ -28,7 +28,9 @@ import { healthDetailsFromForm, healthMeasurementsFromForm, healthProfilesSheet,
 import { localize, setLanguage, t } from './i18n.js';
 import { ANYONE, CALENDAR_LIMIT, calendarSlots, emptyHousehold, itemCompleted, reminderProgressProfiles,
   seedHousehold, validateItem } from './model.js';
-import { careSharingSheet, editCareNote, editJournalDay, exportJournal, importJournal, journalView, previewJournalRestore, saveCareNote, saveJournalDay, showJournalFile } from './journal.js';
+import { updateCarePins, careSharingSheet, editCareNote, editJournalDay, exportJournal, importJournal, journalView, previewJournalRestore, saveCareNote, saveJournalDay, showJournalFile } from './journal.js';
+import { guideController } from './guide-controller.js';
+import { refreshFeedFields } from './feeding-view.js';
 import { emptyJournal, journalAction } from './journal-model.js';
 import { applyWeekSheet, mealFormEntry, mealIngredientsSheet, mealPrepSection, mealSheet, mealView, mealWeekIngredientsSheet, saveWeekSheet, updateMealSchedule, updateSuggestedMealTimes } from './meal.js';
 import { availableWeekPlans, captureMealWeek, mealGroceryEntries, mealLogEntry, mealOn, mealWeekIngredients, mealWeekPlans, mealWeekStart } from './meal-model.js';
@@ -62,6 +64,7 @@ let journalRestore;
 let sharedCare = emptyCareSync();
 let careEpoch = 0;
 let careRequest;
+let careAgain = false;
 let careTimer;
 let careError = '';
 let tab = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
@@ -127,7 +130,12 @@ const pending = () => Object.keys(state.outbox).length;
 const journalKey = () => 'journal:' + workspace;
 const protectedHealthSheet = '[data-health-loading], #health-details-form, [data-act="health-open"], [data-act="health-confirm-remove"]';
 const protectedFinanceSheet = '[data-finance-loading], .finance-totals, [data-finance-month-panel], #finance-form, #finance-pay-form, #finance-month-form, #finance-transfer-form';
-const protectedCareSheet = '[data-care-sharing], #journal-care-form[data-shared="true"], [data-act="shared-care-confirm-remove"]';
+const guides = guideController({
+  workspace: () => workspace, people: () => state.people, care: () => sharedCare,
+  store: storeSharedCare, notice: toast, schedule: scheduleCareSync,
+  locked: () => adminAccess.configured && !adminAccess.unlocked,
+});
+const protectedCareSheet = '[data-guides], [data-care-sharing], #journal-care-form[data-shared="true"], [data-act="shared-care-confirm-remove"]';
 
 function status() {
   if (!isShared()) {
@@ -172,10 +180,10 @@ function paint() {
   const labelSearch = document.getElementById('money-list-search');
   const searchSelection = labelSearch && document.activeElement === labelSearch ? [labelSearch.selectionStart, labelSearch.selectionEnd] : null;
   const profiles = activeProfileSelection();
-  app.innerHTML = render(state, { tab, selection: profiles, preferredCount: preferredProfiles.length, place: selectedPlace, status: status(),
+  app.innerHTML = render({ ...state, guideLinks: isShared() ? guides.library().links : null }, { tab, selection: profiles, preferredCount: preferredProfiles.length, place: selectedPlace, status: status(),
     journal: tab === 'journal' ? journalView(journal ?? emptyJournal(), state.people, journalCarePerson,
-      isShared() ? { ...sharedCare, canManage: navigator.onLine && (adminAccess.admin
-        ? !adminAccess.configured || adminAccess.unlocked : sharedCare.canManage), error: careError } : null) : '',
+      isShared() ? { ...sharedCare, library: guides.library(), canManage: navigator.onLine && (adminAccess.admin
+        ? !adminAccess.configured || adminAccess.unlocked : sharedCare.canManage), error: careError } : null, today()) : '',
     meals: tab === 'meals' ? mealView(state, today(), mealWeek || undefined, mealDate, mealPerson, selectedPlace) : '',
     prep: tab === 'today' ? mealPrepSection(state, today(), profiles === 'all' ? '' : profiles, selectedPlace) : '',
     reviewReady: reviewInbox.reviews.some(({ seenAt }) => !seenAt), timelineDate: timelineDate || today(), planDate,
@@ -269,6 +277,7 @@ function resetSharedCare() {
   careEpoch++;
   clearTimeout(careTimer);
   careRequest = null;
+  careAgain = false;
   sharedCare = emptyCareSync();
   careError = '';
 }
@@ -286,21 +295,23 @@ async function storeSharedCare(change, key = workspace, epoch = careEpoch) {
   if (changed && active()) {
     sharedCare = changed;
     channel?.postMessage({ key: careCacheKey(key) });
-    if (tab === 'journal') paint();
+    if (['journal','today','plan','lists'].includes(tab)) paint();
   }
 }
 
 function scheduleCareSync(delay = 0, checkAccess = false) {
   clearTimeout(careTimer);
   if (isShared() && navigator.onLine && !document.hidden &&
-    (tab === 'journal' || Object.keys(sharedCare.outbox).length || (checkAccess && sharedCare.profiles.length))) {
+    (tab === 'journal' || Object.keys(sharedCare.outbox).length || sharedCare.library?.pending.length ||
+      dialog.querySelector('[data-guides]') || (checkAccess && (sharedCare.profiles.length || sharedCare.library?.guides.length)) ||
+      (['today','plan','lists'].includes(tab) && (delay === 0 || sharedCare.library?.links.length)))) {
     careTimer = setTimeout(() => syncSharedCare(), delay);
   }
 }
 
 function syncSharedCare() {
   if (!isShared() || !navigator.onLine) return;
-  if (careRequest) return careRequest;
+  if (careRequest) { careAgain = true; return careRequest; }
   const key = workspace;
   const epoch = careEpoch;
   const active = () => workspace === key && careEpoch === epoch;
@@ -322,6 +333,12 @@ function syncSharedCare() {
           !sharedCare.profiles.includes(dialog.querySelector('#journal-care-form').elements.person.value)) dialog.close();
         if (!page.more && !Object.keys(sharedCare.outbox).length) break;
       }
+      if (active()) {
+        const editor = dialog.querySelector('#item-form [data-guide-link]');
+        if (editor && sharedCare.library?.guides.some((doc) => doc.profile && !sharedCare.profiles.includes(doc.profile))) editor.remove();
+        guides.refreshSheet();
+        await guides.sync();
+      }
     } catch (error) {
       if (!active()) return;
       if (error.code === '42501' || error.code === 'PGRST301') {
@@ -338,7 +355,9 @@ function syncSharedCare() {
       if (active()) {
         careRequest = null;
         if (tab === 'journal') paint();
-        scheduleCareSync(60_000);
+        const followUp = careAgain || (!careError && (Object.keys(sharedCare.outbox).length || sharedCare.library?.pending.length));
+        careAgain = false;
+        scheduleCareSync(followUp ? 0 : 60_000, Boolean(followUp));
       }
     }
   };
@@ -1023,6 +1042,7 @@ async function toggle(id, date, person, slot) {
   if (row.value.times ? !row.value.times.includes(slot) : slot !== undefined) return;
   const key = occurrenceKey(id, date, person, slot);
   const old = itemCompleted(state, row, date, person, slot);
+  if (!old && isShared() && !await guides.requireSteps(id, key)) return;
   if (!old && row.kind === 'task' && row.value.evidence) {
     if (!isShared()) throw new Error('Sign in to a family workspace to record completion evidence.');
     proofLocation = null;
@@ -1134,6 +1154,14 @@ function visit(next) {
 }
 
 const actions = {
+  ...guides.actions,
+  'guide-editor-access': async ({ profile, user, enable }) => {
+    const key = workspace;
+    await rpc('bloom_guide_editor', { p_profile:profile, p_user:user, p_editor:enable === 'true' }, key.slice('family:'.length));
+    if (workspace !== key) return;
+    await showCareSharing(profile);
+    scheduleCareSync();
+  },
   nav: ({ tab: next }) => visit(next),
   'plan-timeline': ({ date }) => {
     if (validDate(date)) { timelineDate = date === today() ? '' : date; visit('timeline'); }
@@ -1258,7 +1286,7 @@ const actions = {
     if (tab === 'money') return moneySheet(state, ['spending', 'income', 'paybacks'].includes(moneySection) ? 'spend' :
       moneySection === 'labels' ? moneyList : 'subscription', today(), null,
       moneySection === 'paybacks' ? { payback: { payments: [] } } : null, moneySection);
-    return itemSheet(state, null, kind || (tab === 'exercise' ? 'exercise' : tab === 'plan' ? 'reminder' : tab === 'lists' ? 'grocery' : 'task'), tab === 'plan' && planDate ? planDate : today(),
+    return itemSheet({ ...state, library: guides.library() }, null, kind || (tab === 'exercise' ? 'exercise' : tab === 'plan' ? 'reminder' : tab === 'lists' ? 'grocery' : 'task'), tab === 'plan' && planDate ? planDate : today(),
       selection === 'all' || selection === 'preferred' ? ANYONE : selection, selectedPlace);
   },
   'meal-week': ({ date }, button) => {
@@ -1551,6 +1579,15 @@ const actions = {
     toast('Entry deleted');
   },
   'journal-day': ({ date }) => editJournalDay(journal, date, today()),
+  'log-feed': ({ profile, scope, id }) => {
+    const shared = scope === 'shared';
+    const row = sharedCare.rows[id];
+    if (shared && (!sharedCare.profiles.includes(profile) || (id && !row?.own))) return;
+    const people = shared ? state.people.filter(({ id }) => sharedCare.profiles.includes(id)) : state.people;
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone: state.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    editCareNote(shared ? { careNotes: row ? [{ ...row.value, id }] : [] } : journal, people, id, profile,
+      'feeding', shared ? { guides: guides.library().guides } : null, { date: today(), time });
+  },
   'journal-care': ({ id, kind }) => editCareNote({ ...journal, sharedProfiles: sharedCare.profiles }, state.people, id, journalCarePerson, kind),
   'shared-care-edit': ({ id }) => {
     const row = id ? sharedCare.rows[id] : null;
@@ -1558,7 +1595,7 @@ const actions = {
     const people = state.people.filter(({ id }) => sharedCare.profiles.includes(id));
     if (!people.length) return;
     editCareNote({ careNotes: row ? [{ ...row.value, id }] : [] }, people, id, journalCarePerson, 'feeding',
-      { draft: { date: today() } });
+      { draft: { date: today() }, guides: guides.library().guides });
   },
   'shared-care-copy': ({ id }) => {
     const entry = journal.careNotes.find((note) => note.id === id);
@@ -1626,7 +1663,7 @@ const actions = {
     dialog.close();
     toast('Journal restored on this browser');
   },
-  edit: ({ id }) => { const row = state.rows[id]; if (row && !row.deleted) itemSheet(state, row, row.kind, today()); },
+  edit: ({ id }) => { const row = state.rows[id]; if (row && !row.deleted) itemSheet({ ...state, library: guides.library() }, row, row.kind, today()); },
   'manage-categories': () => { moneySection = 'labels'; moneyList = 'money_category'; moneyListSearch = ''; visit('money'); },
   'shopping-new-template': () => templateSheet(state, null),
   'shopping-edit-template': ({ id }) => { const row = state.rows[id]; if (isShoppingTemplate(row)) templateSheet(state, row); },
@@ -1895,6 +1932,7 @@ document.addEventListener('click', async (event) => {
 dialog.addEventListener('close', () => {
   // Clearing the closed sheet keeps it out of the DOM on a shared browser.
   if (dialog.querySelector(protectedHealthSheet + ', ' + protectedCareSheet)) dialog.replaceChildren();
+  if (isShared() && sharedCare.library?.pending.length) scheduleCareSync();
   if (dialog.querySelector(protectedFinanceSheet + ', [data-receipt-preview]')) dialog.replaceChildren();
   positions = [];
   monthlyBalances = [];
@@ -1941,6 +1979,31 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('change', async (event) => {
+  if (event.target.name === 'linkedGuide') {
+    const chosen = guides.library().guides.find((doc) => doc.id === event.target.value);
+    const gate = event.target.form.querySelector('[data-mandatory]');
+    gate.hidden = !chosen || Boolean(chosen.profile);
+    gate.querySelector('input').checked = Boolean(chosen && guides.library().links.find((l) =>
+      l.item === event.target.form.dataset.id && l.id === chosen.id)?.required);
+  }
+  if (event.target.form?.id === 'guide-edit-form' && event.target.name === 'profile') {
+    event.target.form.querySelector('[data-quick-care]').hidden = !event.target.value;
+  }
+  if (event.target.form?.dataset.feeding === 'true') refreshFeedFields(event.target.form);
+  if (event.target.form?.id === 'journal-care-form') {
+    if (event.target.name === 'startGuide' && event.target.checked) {
+      for (const other of event.target.form.querySelectorAll('input[name="startGuide"]')) {
+        if (other !== event.target) other.checked = false;
+      }
+    }
+    updateCarePins(event.target.form);
+  }
+  if (event.target.id === 'shared-feeding-profile') {
+    journalCarePerson = event.target.value;
+    paint();
+    document.querySelector('#shared-feeding-profile')?.focus();
+    return;
+  }
   if (event.target.id === 'care-sharing-profile') {
     try { await showCareSharing(event.target.value); }
     catch (error) { if (dialog.querySelector('[data-care-sharing]')) dialog.close(); toast(error.message); }
@@ -2080,6 +2143,10 @@ document.addEventListener('submit', async (event) => {
   const formData = new FormData(form);
   const values = Object.fromEntries(formData);
   try {
+    if (['guide-edit-form','guide-skip-form'].includes(form.id)) {
+      await guides.submit(form, values);
+      return;
+    }
     if (form.id === 'routine-save-form') {
       const selected = formData.getAll('task').map((id) => ({ id, offset: Number(formData.get('offset-' + id)) }));
       const shared = isShared();
@@ -2290,13 +2357,21 @@ document.addEventListener('submit', async (event) => {
       toast('Daily log saved on this browser');
     }
     if (form.id === 'journal-care-form') {
+      if (form.dataset.feeding === 'true') values.feeding = { ...values };
       if (form.dataset.shared === 'true') {
-        await storeSharedCare((current) => queueCareNote(current, values, form.dataset.id));
-        if (dialog.open && dialog.contains(form)) dialog.close();
-        toast('Care note saved on this phone');
+        const key = workspace;
+        const noteId = form.dataset.id || crypto.randomUUID();
+        await storeSharedCare((current) => queueCareNote(current, values, form.dataset.id, false, noteId));
+        if (workspace !== key || !dialog.contains(form)) return;
+        if (values.startGuide && guides.library().guides.some((doc) =>
+          doc.id === values.startGuide && doc.profile === values.person && doc.category === values.kind)) {
+          await guides.open({ id: values.startGuide, instance: 'care:' + noteId });
+        } else if (dialog.open) dialog.close();
+        toast(values.feeding ? 'Feeding record saved on this phone' : 'Care note saved on this phone');
         scheduleCareSync();
         return;
       }
+      if (values.feeding) journalCarePerson = values.person;
       await storeJournal((current) => saveCareNote(current, values, state.people, form.dataset.id));
       if (dialog.open) dialog.close();
       toast('Care note saved on this browser');
@@ -2350,8 +2425,19 @@ document.addEventListener('submit', async (event) => {
         if ((value.refs?.length ?? 0) >= MAX_REFS) throw new Error(t('Remove a reference before adding a photo.'));
         photo = await preparePhoto(values.medicationPhoto);
       }
+      const binding = values.linkedGuide && kind !== 'grocery'
+        ? guides.binding(id, values.linkedGuide, values.guideRequired === 'on') : null;
+      if (binding && (privateItem || !navigator.onLine || !isShared())) throw new Error('Connect and choose a shared task or reminder to link a guide.');
+      if (binding?.profile && ![binding.profile, ANYONE, 'anyone'].includes(value.person)) throw new Error('Choose a guide for this profile.');
       if (workspace !== key) return;
       await persist(id, kind, value, false, false, privateItem);
+      if (binding) {
+        form.dataset.id = id;
+        await sync(true);
+        if (workspace !== key) return;
+        if (state.outbox[id] || state.conflicts[id]) throw new Error('Item saved. Wait for sync before adding the guide.');
+        await guides.sync(binding);
+      }
       if (photo) {
         form.dataset.id = id;
         const photoId = form.dataset.medicationPhotoId ||= crypto.randomUUID();
@@ -2602,7 +2688,8 @@ channel?.addEventListener('message', async ({ data }) => {
   if (journalKey() === data.key) { await loadJournal(); if (tab === 'journal') paint(); }
   if (isShared() && careCacheKey(workspace) === data.key) {
     await loadSharedCare().catch(() => {});
-    if (tab === 'journal') paint();
+    guides.refreshSheet();
+    if (['today','journal','plan','lists'].includes(tab)) paint();
   }
   if (workspace === data.key) {
     const fresh = await read(workspace);

@@ -299,6 +299,29 @@ dialog::backdrop { background: #10091b69; }
 .journal-day { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: start; gap: 4px; padding: 9px 12px; }
 .journal-day + .journal-day { border-top: 1px solid var(--line); }
 .journal-note { white-space: pre-wrap; font-size: .9rem; margin-top: 4px; }
+.feed-card, .guide-card { display: grid; gap: 8px; padding: 14px; min-width: 0; }
+.feed-card { border-block: 1px solid var(--line); background: var(--surface); }
+.feed-card .section-head, .guide-card .section-head { justify-content: space-between; margin: 0; flex-wrap: wrap; gap: 10px; }
+.feed-card .section-head h3, .guide-card h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.feed-card p, .guide-card p { margin: 0; }
+.feed-card .task-detail, .guide-line .task-detail { display: block; }
+.feed-record, .guide-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.feed-record small, .feed-record .journal-note { display: block; color: var(--text); }
+.feed-choices { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(134px,1fr)); gap: 6px; min-width: 0; }
+.feed-choices legend { font-size: .92rem; font-weight: 600; padding: 0 0 6px; }
+.feed-choices label { position: relative; display: grid; cursor: pointer; }
+.feed-choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.feed-choices span { padding: 9px 10px; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; min-height: 46px; font-size: .92rem; }
+.feed-choices input:checked + span { background: var(--tint); color: var(--primary); border-color: var(--primary); font-weight: 600; }
+.feed-choices input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+[data-guide-run] progress { width: 100%; accent-color: var(--primary); }
+[data-guides] .button { white-space: normal; overflow-wrap: anywhere; }
+.guide-line .task-text { flex: 1; font-size: 1rem; }
+.guide-line .task-text[aria-pressed=true] { color: var(--green); }
+.task-row .row-guide { grid-column: 2; grid-row: 2; justify-self: start; padding-block: 6px; }
+.task-row .row-guide + .row-guide { grid-row: 3; }
+[data-care-shortcuts] summary, .guide-library summary { cursor: pointer; padding-block: 10px; color: var(--primary); }
+[data-care-shortcuts] ol { margin: 0 0 10px 1rem; }
 .journal-tools { display: grid; gap: 12px; }
 .journal-tools h2 { font-size: 1.05rem; }
 .journal-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; }

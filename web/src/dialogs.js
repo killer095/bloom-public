@@ -1,3 +1,4 @@
+import { guidePicker } from './guide-view.js';
 import { referenceFields } from './references.js';
 import { ANYONE, exercises, OPTIONAL, personAny, personOptional, recurrence, reminderNoteLimit, reminderTypes } from './model.js';
 import { languageOptions, locale, localize, t } from './i18n.js';
@@ -120,6 +121,7 @@ export function itemSheet(state, row, kind, today, initialPerson = ANYONE, initi
         <label class="field">${t('Medication photo · optional')}<input type="file" name="medicationPhoto" accept="image/*" aria-describedby="medication-photo-help"></label>
         <p class="field-help" id="medication-photo-help">${t('Add a photo of the label or packaging. Bloom saves it to the family’s private Drive.')}</p>
       </div>` : ''}
+      ${state.library ? guidePicker(state.library, row ?? { id:'', kind, value }) : ''}
       ${referenceFields(value.refs, Boolean(row && state.id && !state.outbox?.[row.id]))}
       ${errors}
     </div>
@@ -222,6 +224,7 @@ export function settingsSheet(state, { shared, theme, language, pending, status,
     <div class="settings-groups">
       ${shared || state.relationships?.length ? group('Family access',
         (shared && (!adminAccess.configured || adminAccess.unlocked) ? action('family-admin', 'People and invitations', 'family') : '') +
+        (shared ? action('guide-library', 'Family Guides', 'plan') : '') +
         action('family-tree', 'Family tree', 'family') +
         (adminAccess.admin ? (adminAccess.configured ?
           (adminAccess.unlocked ? action('lock-admin', 'Lock admin tools', 'lock') + action('set-admin-code', 'Change admin code', 'lock')

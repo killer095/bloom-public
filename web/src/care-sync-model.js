@@ -4,14 +4,15 @@ export const emptyCareSync = () => ({
   profiles: [], canManage: false, cursor: 0, rows: {}, outbox: {}, conflicts: {}, dropped: 0,
 });
 
-export function queueCareNote(state, input, id, deleted = false) {
+export function queueCareNote(state, input, id, deleted = false, newId) {
   const old = id ? state.rows[id] : null;
   if (id && !old?.own) throw new Error('Only the person who logged this note can edit it.');
   const profile = old?.profile ?? input.person;
   if (!state.profiles.includes(profile)) throw new Error('You do not have sharing access for this profile.');
   if (old && !deleted && input.person !== profile) throw new Error('This note belongs to a different profile.');
   if (state.conflicts[id]) throw new Error('Resolve the synced change before editing this note.');
-  id ||= crypto.randomUUID();
+  if (!id && newId && state.rows[newId]) throw new Error('This entry is already saved.');
+  id ||= newId ?? crypto.randomUUID();
   const revision = state.outbox[id]?.base ?? old?.revision ?? 0;
   let value = {};
   if (!deleted) {

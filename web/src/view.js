@@ -3,7 +3,7 @@ import { atLocation, locationFor } from './locations.js';
 import { locale, t } from './i18n.js';
 import { groupMoneyTags, moneyLabelNames, moneyLabels, paymentGroup, paymentGroups } from './money.js';
 import { mealLogFor, mealPrepOn, mealsOn, mealStatuses, mealTypes, mealWeekStart } from './meal-model.js';
-import { dateInZone, dateOffset, dayDistance, instantFor, matchesDate, dailyTimes, completionSlot } from './schedule.js';
+import { occurrenceKey, dateInZone, dateOffset, dayDistance, instantFor, matchesDate, dailyTimes, completionSlot } from './schedule.js';
 import { formatShoppingCost, isShoppingItem, isShoppingTemplate, shoppingDetail, shoppingGroups, shoppingSummary } from './shopping.js';
 
 const paths = {
@@ -129,6 +129,9 @@ function taskRow(row, state, date, label, person, time = row.value.time, slot) {
       <span class="task-title">${safe(value.title)}</span>${detail ? `<span class="task-detail">${safe(detail)}</span>` : ''}
       ${row.kind === 'reminder' && value.note ? `<span class="reminder-note-preview">${safe(value.note)}</span>` : ''}
     </button>
+    ${(state.guideLinks ?? []).filter((link) => link.item === row.id).map((link) =>
+      `<button class="text-link row-guide" data-act="guide-open" data-id="${safe(link.id)}"
+        data-instance="${safe(occurrenceKey(row.id,date,person,slot))}">${link.profile ? 'Care guide' : link.required ? 'Guide · required' : 'Guide'}</button>`).join('')}
     ${referenceBadge(row.id, value.refs)}
     <button class="icon-button more" data-act="edit" data-id="${safe(row.id)}" aria-label="Edit ${safe(value.title)}">${icon('more', 19)}</button>
   </li>`;
@@ -353,7 +356,7 @@ function planView(state, today, place, exercise = false, selection = 'all', pref
       <button class="button" data-act="routines" data-exercise="yes" data-date="${safe(today)}">Workout routines</button>`
     : `<button class="button" data-act="nav" data-tab="meals" data-copy="Meals">Meals</button><button class="button" data-act="nav" data-tab="exercise" data-copy="Exercise planner">Exercise planner</button>
       <button class="button" data-act="plan-timeline" data-date="${safe(day)}" data-copy="Day timeline">Day timeline</button>
-      <button class="button" data-act="routines" data-date="${safe(day)}">Task routines</button><button class="button" data-act="calendar" data-copy="Calendar links">Calendar links</button>`;
+      ${state.guideLinks ? '<button class="button" data-act="guide-library">Family Guides</button>' : ''}<button class="button" data-act="routines" data-date="${safe(day)}">Task routines</button><button class="button" data-act="calendar" data-copy="Calendar links">Calendar links</button>`;
   const filters = `<div class="planner-filters">${profileFilter(state, selection, preferredCount, 'field', 'Profile')}${locationFilter(state, place)}</div>`;
   if (!exercise) {
     const current = groups.find(({ date }) => date === day);

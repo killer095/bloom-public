@@ -1,3 +1,4 @@
+import { feedingDetails } from './feeding.js';
 import { validDate, validTime } from './schedule.js';
 
 export const careKinds = {
@@ -104,8 +105,10 @@ export function careNote(input) {
   if (personName.length > 80 || title.length > 100 || note.length > 2000) throw new Error('Shorten the care note.');
   if ((date && !validDate(date)) || (time && (!date || !validTime(time)))) throw new Error('Choose a valid date for the time.');
   const count = metric(input.count, 'Count', 0, 999);
-  if (!title && !note && count === null) throw new Error('Add a title, note or count.');
-  return { id: input.id, kind: input.kind, person, personName, title, note, date, time, count, createdAt: timestamp(input.createdAt) };
+  if (input.feeding && (input.kind !== 'feeding' || !date || !time)) throw new Error('Choose a feeding date and time.');
+  const details = input.feeding ? { feeding: feedingDetails(input.feeding) } : {};
+  if (!input.feeding && !title && !note && count === null) throw new Error('Add a title, note or count.');
+  return { id: input.id, kind: input.kind, person, personName, title, note, date, time, count, ...details, createdAt: timestamp(input.createdAt) };
 }
 
 function session(input, withCount, closed) {
